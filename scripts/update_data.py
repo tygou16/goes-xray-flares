@@ -31,6 +31,7 @@ import re
 import sys
 import tempfile
 import time
+import traceback
 from datetime import datetime, timedelta, timezone
 from http.client import IncompleteRead
 from pathlib import Path
@@ -195,6 +196,27 @@ def flux_files(sat, month, whole_years):
     return found
 
 
+def variable(d, *names):
+    for name in names:
+        if name in d.variables:
+            return d[name]
+    raise KeyError(f"{names[0]} is missing. The file has: {', '.join(d.variables)}")
+
+
+def bad_bits(flag):
+    """The bits of the quality flag that mark minutes to leave out. They differ between the satellites."""
+    names = re.split(r"[\s,]+", str(getattr(flag, "flag_meanings", "")).strip())
+    masks = getattr(flag, "flag_masks", None)
+    if masks is None:
+        return ~0                        # no explanation in the file: only 0 is good
+    masks = re.findall(r"\d+", masks) if isinstance(masks, str) else np.atleast_1d(masks)
+    bits = dict(zip(names, (int(m) for m in masks)))
+    if "good_data" in bits:              # the file itself says which bits have to be 0
+        return bits["good_data"]
+    bad = [m for n, m in bits.items() if re.search("bad|missing|eclips|recover", n.lower())]
+    return sum(set(bad)) if bad else ~0
+
+
 def read_flux(path, start, minutes):
     """Short and long channel on a 1-minute grid. Missing or bad minutes are NaN."""
     grid = np.full((2, minutes), np.nan)
@@ -206,13 +228,9 @@ def read_flux(path, start, minutes):
         minute = np.round((t[:] + (epoch - start).total_seconds()) / 60)
         inside = (minute >= 0) & (minute < minutes)
         for k, channel in enumerate(("xrsa", "xrsb")):
-            flux = d[channel + "_flux"][:].astype(float)
-            good = np.isfinite(flux) & (flux > 0)
-            flag = d[channel + "_flag"]
-            names = flag.flag_meanings.split()
-            if "good_data" in names:     # the file itself says which bits mean "good"
-                mask = int(np.atleast_1d(flag.flag_masks)[names.index("good_data")])
-                good &= (flag[:] & mask) == 0
+            flux = variable(d, channel + "_flux", channel[-1] + "_flux")[:].astype(float)
+            flag = variable(d, channel + "_flag", channel + "_flags", channel[-1] + "_flags")
+            good = np.isfinite(flux) & (flux > 0) & ((flag[:].astype(np.int64) & bad_bits(flag)) == 0)
             use = inside & good
             grid[k, minute[use].astype(int)] = flux[use]
     return grid
@@ -588,14 +606,26 @@ def main(words):
         print("The weekly update starts by itself after the first complete run with the word all. Nothing to do yet.")
         return
 
-    problem = None
+    problem, not_done, in_a_row = None, [], 0
     with tempfile.TemporaryDirectory() as tmp:       # the originals are deleted at the end
         try:
             for month in months:
-                build_month(month, index, whole_years, tmp)
+                try:
+                    build_month(month, index, whole_years, tmp)
+                    in_a_row = 0
+                except Stop:
+                    raise
+                except Exception as e:           # something unusual in this month: go on with the others
+                    not_done.append(month)
+                    in_a_row += 1
+                    print(f"{month}: NOT DONE, {type(e).__name__}: {e}")
+                    if in_a_row == 1:
+                        traceback.print_exc(file=sys.stdout)
+                    if in_a_row > 12:
+                        raise Stop("More than 12 months in a row could not be read. Please send the lines above to Claude.")
         except Stop as e:
             problem = e
-    if not problem and whole_years and not index.get("full"):
+    if not problem and not not_done and whole_years and not index.get("full"):
         index["full"] = True             # from now on the weekly update works
         save_index(index, news=False)
     if not problem and automatic and not index.get("weekly"):
@@ -606,6 +636,8 @@ def main(words):
     print(f"Downloaded {downloads['files']} files, {downloads['bytes'] / 1e6:.1f} MB.")
     if problem:
         sys.exit(f"STOPPED: {problem}\nFinished months are saved. Run it again later to continue.")
+    if not_done:
+        sys.exit(f"NOT DONE: {', '.join(not_done)}\nAll other months are saved. Please send the lines about these months to Claude.")
 
 
 if __name__ == "__main__":
