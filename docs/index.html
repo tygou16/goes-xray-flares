@@ -1001,7 +1001,7 @@ $("creator").append("Created by ", CREATOR_LINK ? link(CREATOR_NAME, CREATOR_LIN
   const months = Object.keys(index.months);
   if (!months.length) { say("There are no data yet, or they could not be loaded. If you opened this file on your computer, please use preview.html instead."); return; }
   $("have").textContent = monthsText();
-  $("fresh").textContent = (index.weekly ? " | Data updated weekly" : "") + ` | Last updated on ${index.updated.slice(0, 10)}`;
+  $("fresh").textContent = ` | Data updated weekly | Last updated on ${index.updated.slice(0, 10)}`;
   const v = readAddress();
   v ? show(v.a, v.b) : latest();
 })();
