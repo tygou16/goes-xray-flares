@@ -88,7 +88,8 @@ input[type=text], select, button {
   border-radius: 6px; padding: 0 10px; height: 36px; }
 input[type=text] { width: 112px; font-size: 14px; font-variant-numeric: tabular-nums; }
 input.time { width: 66px; }
-#month { width: 100px; }
+#prev, #next { width: 38px; padding: 0; display: grid; place-items: center; color: var(--ink-2); }
+#prev:hover, #next:hover { color: var(--ink); }
 
 /* ---------- calendar ---------- */
 .date { position: relative; }
@@ -132,9 +133,6 @@ button[aria-pressed=true] { background: var(--pick); }
 .filter { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-2); }
 #cls button { min-width: 40px; }
 #ar { width: 90px; }
-.stage { display: grid; grid-template-columns: 34px minmax(0, 1fr) 34px; gap: 6px; align-items: center; }
-.stage > button { height: 72px; padding: 0; display: grid; place-items: center; border-color: transparent; color: var(--ink-2); }
-.stage > button:hover { border-color: var(--axis); color: var(--ink); }
 .tools { margin-left: auto; display: flex; gap: 8px; }
 .legend input { appearance: none; width: 16px; height: 16px; margin: 0; border: 1px solid var(--axis); border-radius: 4px; background: var(--card); display: grid; place-items: center; cursor: pointer; }
 .legend input:checked::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--ink-2); border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); }
@@ -195,17 +193,16 @@ footer { margin-top: 16px; font-size: 14px; color: var(--ink-2); text-align: cen
   .title { background: linear-gradient(90deg, rgba(0,0,0,.4), rgba(0,0,0,.66) 15%, rgba(0,0,0,.66) 85%, rgba(0,0,0,.3)), #140800 url(title.jpg) right 50% / cover no-repeat; }
 }
 @media (max-width: 600px) {
-  .row { display: grid; grid-template: "a c f" "b d d" "e e e" / max-content 1fr 1fr; gap: 8px 6px; }
-  .from { grid-area: a; } .to { grid-area: b; } .go { grid-area: c; } #latest { grid-area: f; } #month { grid-area: d; min-width: 0; } #spans { grid-area: e; }
+  .row { display: grid; grid-template: "a c" "b f" "e e" / max-content 1fr; gap: 8px 6px; }
+  .from { grid-area: a; } .to { grid-area: b; } .go { grid-area: c; } #latest { grid-area: f; } #spans { grid-area: e; }
   .go, #latest { padding: 0; font-size: 14px; min-width: 0; }
   .quick { display: contents; }
   .time-box > span { width: 36px; }
   #spans button { flex: 1; padding: 0 2px; white-space: nowrap; }
   .facts { position: sticky; left: 10px; width: calc(100vw - 72px); }
-  .stage { grid-template-columns: 24px minmax(0, 1fr) 24px; gap: 2px; }
   .title { background: linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,.6)), #140800 url(title.jpg) right 50% / cover no-repeat; }
   .listhead span { flex-basis: 100%; }
-  .date input[type=text] { width: 126px; padding: 0 28px 0 6px; } input[type=text].time { width: 56px; padding: 0 5px; } #month { width: auto; padding: 0 4px; } .card { padding: 10px 8px; }
+  .date input[type=text] { width: 126px; padding: 0 28px 0 6px; } input[type=text].time { width: 56px; padding: 0 5px; } .card { padding: 10px 8px; }
 }
 @media (max-width: 340px) { .time-box > span { display: none; } }
 </style>
@@ -220,7 +217,7 @@ footer { margin-top: 16px; font-size: 14px; color: var(--ink-2); text-align: cen
 
 <!-- ---------- top lines ---------- -->
   <p class="info">This page uses science-quality 1-minute data from NOAA/NCEI. All times are in UT. <span id="have"></span></p>
-  <p class="usage">Drag in the plot to zoom. Use the arrows beside it to move in time. Click a flare to see its details. Click a class, AR number or icon to open its page.</p>
+  <p class="usage">Drag in the plot to zoom. Use the arrows above it to move in time. Click a flare to see its details. Click a class, AR number or icon to open its page.</p>
 
 <!-- ---------- dates and buttons ---------- -->
 <!-- data-h: length of the time range in hours -->
@@ -239,15 +236,16 @@ footer { margin-top: 16px; font-size: 14px; color: var(--ink-2); text-align: cen
     </div>
     <button type="submit" class="go">Plot</button>
     <div class="quick">
-      <div class="group" id="spans" role="group" aria-label="Length of the time range">
+      <div class="group" id="spans" role="group" aria-label="Time range">
+        <button type="button" id="prev" aria-label="Earlier" title="Earlier"></button>
         <button type="button" data-h="6" title="6 hours">6 h</button>
         <button type="button" data-h="24" title="1 day">1 d</button>
         <button type="button" data-h="72" title="3 days">3 d</button>
         <button type="button" data-h="168" title="7 days">7 d</button>
         <button type="button" data-h="336" title="14 days">14 d</button>
         <button type="button" data-h="648" title="27 days">27 d</button>
+        <button type="button" id="next" aria-label="Later" title="Later"></button>
       </div>
-      <select id="month" aria-label="Go to month"></select>
       <button type="button" id="latest" title="Go to the newest data">Latest</button>
     </div>
     <div id="cal" role="dialog" aria-label="Calendar" hidden></div>
@@ -264,11 +262,7 @@ footer { margin-top: 16px; font-size: 14px; color: var(--ink-2); text-align: cen
       <span class="note" id="fillNote" hidden><span class="key half" style="background:var(--long-2)"></span><span class="key half" style="background:var(--short-2)"></span><span id="fillText"></span></span>
       <div class="tools"><button type="button" id="out" disabled>Zoom out</button><button type="button" id="png">Save PNG</button></div>
     </div>
-    <div class="stage">
-      <button type="button" id="prev" aria-label="Earlier" title="Earlier"></button>
-      <div id="plot"><div id="empty" hidden></div><div id="tip" hidden></div></div>
-      <button type="button" id="next" aria-label="Later" title="Later"></button>
-    </div>
+    <div id="plot"><div id="empty" hidden></div><div id="tip" hidden></div></div>
   </section>
 
 <!-- ---------- flare list ---------- -->
@@ -465,7 +459,7 @@ async function show(a, b, { zoom = false, keepPick = false } = {}) {
   hot = null;
   if (!keepPick) picked = null;
   [$("d0").value, $("h0").value] = shown(a).split(" "); [$("d1").value, $("h1").value] = shown(b).split(" ");
-  document.querySelectorAll("#spans button").forEach(x => x.setAttribute("aria-pressed", Math.abs(x.dataset.h * 3600 - (b - a)) < 90));
+  document.querySelectorAll("#spans [data-h]").forEach(x => x.setAttribute("aria-pressed", Math.abs(x.dataset.h * 3600 - (b - a)) < 90));
   const myTurn = ++turn;
   $("plot").classList.add("busy");
   const wanted = [];
@@ -796,9 +790,9 @@ function list() {
   const by = {};
   for (const f of all) by[f.class[0]] = (by[f.class[0]] || 0) + 1;
   const total = now.flares.length, split = [..."XMC"].filter(k => by[k]).map(k => `${by[k]}\u00a0${k}\u2011class`).join(", ");
-  $("count").textContent = !total ? (now.sat.some(s => s) ? "No flares of C\u2011class or above in this time range" : "No data in this time range")
-    : !all.length ? `None of the ${total} flares in this time range match the filters`
-    : (all.length < total ? `${all.length} of ${total}` : total) + (total === 1 ? " flare" : " flares") + " in this time range: " + split + (all.length > MAX_ROWS ? `. The first ${MAX_ROWS} are listed. Choose a class or a shorter time range to see fewer.` : "");
+  $("count").textContent = !total ? (now.sat.some(s => s) ? "No flares of C\u2011class or above reported in the selected time range" : "No data in the selected time range")
+    : !all.length ? `None of the ${total} flares in the selected time range match the filters`
+    : (all.length < total ? `${all.length} of ${total}` : total) + (total === 1 ? " flare" : " flares") + " in the selected time range: " + split + (all.length > MAX_ROWS ? `. The first ${MAX_ROWS} are listed. Choose a class or a shorter time range to see fewer.` : "");
   body.replaceChildren();
   body.closest(".scroll").hidden = !all.length;
   all.slice(0, MAX_ROWS).forEach((f, i) => {
@@ -859,12 +853,13 @@ function reveal() {
 }
 
 /* ---------- buttons ---------- */
-const monthName = m => new Date(m + "-01T00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const monthName = m => new Date(m + "-01T00:00Z").toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
+const yearMonth = m => m.slice(0, 4) + " " + monthName(m);           // 2008 December
 const dayName = t => new Date(t.slice(0, 10) + "T00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 function monthsText() {
   const m = Object.keys(index.months);
-  return m.length <= 6 ? `Data are available for ${m.map(monthName).join(", ").replace(/, ([^,]*)$/, " and $1")}.`
-    : `Data are available from ${monthName(m[0])} to ${dayName(index.months[m.at(-1)].last)}.`;
+  return m.length <= 6 ? `Data are available for ${m.map(yearMonth).join(", ").replace(/, ([^,]*)$/, " and $1")}.`
+    : `Data are available from ${yearMonth(m[0])} to ${yearMonth(m.at(-1))}.`;
 }
 
 /* The quick time ranges: whole hours for 6 h and whole days for the others, around the selected flare or the middle of the plot */
@@ -901,7 +896,6 @@ $("prev").addEventListener("click", () => show(view.a - (view.b - view.a), view.
 $("next").addEventListener("click", () => show(view.b, view.b + (view.b - view.a)));
 $("png").addEventListener("click", savePng);
 $("out").addEventListener("click", zoomOut);
-$("month").addEventListener("change", e => { const m = e.target.value; if (m) { zooms = []; const a = secs(m + "-01T00:00"); show(a, secs(monthOf(a + 32 * DAY) + "-01T00:00")); } e.target.value = ""; });
 $("cls").addEventListener("click", e => {
   const c = e.target.dataset.c;
   if (!c) return;
@@ -955,7 +949,7 @@ function drawCalendar(focus) {
   const go = month => { calMonth = month < from ? from : month > to ? to : month; drawCalendar(); };
   const head = el("div", null, "head"), months = el("select"), years = el("select"), days = el("div", null, "days");
   const step = (text, name, month) => { const b = el("button", text); b.type = "button"; b.setAttribute("aria-label", name); b.disabled = month < from || month > to; b.addEventListener("click", () => go(month)); return b; };
-  for (let i = 1; i <= 12; i++) { const v = String(i).padStart(2, "0"); months.add(new Option(monthName("2000-" + v).split(" ")[0], v, false, v === m)); }
+  for (let i = 1; i <= 12; i++) { const v = String(i).padStart(2, "0"); months.add(new Option(monthName("2000-" + v), v, false, v === m)); }
   for (let i = +from.slice(0, 4); i <= +to.slice(0, 4); i++) years.add(new Option(i, i, false, i === +y));
   months.setAttribute("aria-label", "Month"); years.setAttribute("aria-label", "Year");
   months.addEventListener("change", () => { go(y + "-" + months.value); $("cal").querySelectorAll("select")[0].focus(); });
@@ -998,8 +992,8 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeCalenda
 document.addEventListener("pointerdown", e => { if (!e.target.closest(".date")) closeCalendar(); });
 
 /* ---------- start ---------- */
-$("prev").innerHTML = drawIcon("prev", 22, 1.8);
-$("next").innerHTML = drawIcon("next", 22, 1.8);
+$("prev").innerHTML = drawIcon("prev", 18, 1.8);
+$("next").innerHTML = drawIcon("next", 18, 1.8);
 document.querySelectorAll(".date > button").forEach(b => { b.innerHTML = drawIcon("calendar", 17, 1.7); });
 $("creator").append("Created by ", CREATOR_LINK ? link(CREATOR_NAME, CREATOR_LINK) : CREATOR_NAME);
 (async () => {
@@ -1008,9 +1002,6 @@ $("creator").append("Created by ", CREATOR_LINK ? link(CREATOR_NAME, CREATOR_LIN
   if (!months.length) { say("There are no data yet, or they could not be loaded. If you opened this file on your computer, please use preview.html instead."); return; }
   $("have").textContent = monthsText();
   $("fresh").textContent = (index.weekly ? " | Data updated weekly" : "") + ` | Last updated on ${index.updated.slice(0, 10)}`;
-  const pickMonth = $("month");
-  pickMonth.add(new Option("Month", ""));
-  for (const m of months.slice().reverse()) pickMonth.add(new Option(monthName(m), m));
   const v = readAddress();
   v ? show(v.a, v.b) : latest();
 })();
