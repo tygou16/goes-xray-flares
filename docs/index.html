@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<!--
+  GOES X-ray Flux and Solar Flares
+  Written on 2026-12-30. Last updated on 2026-12-31.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+
+<!-- ==================== SETTINGS ==================== -->
+<script>
+const CREATOR_NAME = "...";      // your name
+const CREATOR_LINK = "";         // your ORCID or web page, such as "https://orcid.org/0000-0000-0000-0000"
+</script>
+<!-- ==================== END OF SETTINGS ==================== -->
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GOES X-ray Flux and Solar Flares</title>
+<!-- for search engines and link previews -->
+<meta name="description" content="Interactive viewer and archive of science-quality GOES soft X-ray light curves with a solar flare list (C, M, X class) since Solar Cycle 24, updated weekly.">
+<meta property="og:title" content="GOES X-ray Flux and Solar Flares">
+<meta property="og:description" content="Interactive viewer and archive of science-quality GOES soft X-ray light curves with a solar flare list (C, M, X class) since Solar Cycle 24, updated weekly.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="PAGE_ADDRESS/">
+<meta property="og:image" content="PAGE_ADDRESS/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<!-- PAGE_ADDRESS is filled in by update.yml when the page is published -->
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="lib/uPlot.min.css">
+<style>
+/* ---------- colors ---------- */
+:root {
+  color-scheme: light;
+  --page:    #f9f9f9;                 /* page background */
+  --card:    #fffefb;                 /* background of the plot, the list and the boxes */
+  --ink:     #222222;                 /* main text */
+  --ink-2:   #666666;                 /* gray text and axis labels */
+  --link:    #1b5fae;                 /* links */
+  --pick:    #fdebcf;                 /* selected button and selected flare */
+  --soft:    rgba(140,80,25,.035);    /* flare details */
+  --wash:    rgba(140,80,25,.07);     /* button or row under the mouse */
+  --band:    rgba(150,110,30,.09);    /* marked flare in the plot */
+  --grid:    #f1eae1;                 /* grid lines in the plot */
+  --axis:    #d2c3b2;                 /* borders of boxes and buttons */
+  --line:    rgba(85,48,15,.15);      /* thin lines in the list */
+  --long:    #e8590c;                 /* curve 1-8 A */
+  --short:   #257de0;                 /* curve 0.5-4 A */
+  --long-2:  #eda100;                 /* filled gaps, 1-8 A */
+  --short-2: #19aeda;                 /* filled gaps, 0.5-4 A */
+}
+/* The same colors for visitors who use dark mode */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+    --page: #0b0b0b;  --card: #1a1713;  --ink: #efefef;  --ink-2: #a0a0a0;  --link: #8fc0f5;
+    --pick: #3f2b12;  --soft: rgba(255,240,215,.045);  --wash: rgba(255,240,215,.07);  --band: rgba(255,235,200,.085);
+    --grid: #2d2821;  --axis: #51483b;  --line: rgba(255,240,215,.15);
+    --long: #f0772f;  --short: #4a9bf0;  --long-2: #f7c95a;  --short-2: #7fd6f5;
+  }
+}
+
+/* title.jpg, with a dark layer in the middle so that the text is easy to read (0 = clear, 1 = black) */
+.title { color: #fff; background:
+  linear-gradient(90deg, rgba(0,0,0,0) 14%, rgba(0,0,0,.6) 30%, rgba(0,0,0,.6) 70%, rgba(0,0,0,0) 86%),
+  #140800 url(title.jpg) 50% 50% / cover no-repeat; }
+
+.title > div { max-width: 1240px; min-height: 136px; margin: 0 auto; padding: 20px 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; text-shadow: 0 1px 5px rgba(0,0,0,.75); }
+h1 { font-size: 30px; font-weight: 650; margin: 0; letter-spacing: -.01em; }
+.sub { margin: 6px 0 0; font-size: 16px; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink);
+       font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 18px 16px 14px; }
+.sub, .info, .usage { text-wrap: balance; }
+.info, .usage { margin: 0; font-size: 14px; color: var(--ink-2); text-align: center; }
+.usage { margin: 2px 0 16px; }
+
+/* ---------- dates and buttons above the plot ---------- */
+.row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 10px; }
+.time-box { display: flex; align-items: center; gap: 5px; color: var(--ink-2); }
+.quick { display: flex; gap: 10px; margin-left: auto; }
+.group { display: flex; }
+input[type=text], select, button {
+  font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--axis);
+  border-radius: 6px; padding: 0 10px; height: 36px; }
+input[type=text] { width: 112px; font-size: 14px; font-variant-numeric: tabular-nums; }
+input.time { width: 66px; }
+#month { width: 100px; }
+
+/* ---------- calendar ---------- */
+.date { position: relative; }
+.date input[type=text] { width: 132px; padding-right: 30px; }
+.date > button { position: absolute; right: 1px; top: 1px; width: 30px; height: 34px; padding: 0; border: 0; background: none; color: var(--ink-2); display: grid; place-items: center; }
+.date > button:hover, .date > button[aria-expanded=true] { color: var(--ink); }
+#cal { position: absolute; z-index: 10; left: 0; top: 40px; width: 262px; padding: 10px; background: var(--card); color: var(--ink); border: 1px solid var(--axis); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.16); }
+#cal .head { display: flex; gap: 4px; margin-bottom: 6px; }
+#cal .head select, #cal .head button { height: 32px; padding: 0 4px; font-size: 14px; }
+#cal .head select { flex: 1; min-width: 0; }
+#cal .head select:first-of-type { flex: 1.45; }
+#cal .head button { width: 26px; border-color: transparent; background: none; font-size: 20px; line-height: 1; padding-bottom: 3px; }
+#cal .days { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+#cal .days span { color: var(--ink-2); font-size: 12px; padding: 4px 0; }
+#cal .days button { height: 30px; padding: 0; border: 0; border-radius: 6px; background: none; font-size: 14px; }
+#cal .days button.in { background: var(--wash); border-radius: 0; }
+#cal .days button:hover:not(:disabled) { background: var(--wash); }
+#cal .days button[aria-pressed=true] { background: var(--pick); box-shadow: inset 0 0 0 1px var(--axis); border-radius: 6px; }
+#cal button:disabled { opacity: .32; }
+
+/* ---------- buttons ---------- */
+button { cursor: pointer; }
+button:hover:not(:disabled, [aria-pressed=true]) { background: linear-gradient(var(--wash), var(--wash)), var(--card); }
+button:disabled { opacity: .45; cursor: default; }
+.group button { border-radius: 0; margin-left: -1px; }
+.group button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.group button:last-child { border-radius: 0 6px 6px 0; }
+button[aria-pressed=true] { background: var(--pick); }
+:focus-visible { outline: 2px solid var(--short); outline-offset: 1px; }
+.error { color: var(--ink); border-left: 3px solid var(--long); padding: 4px 10px; margin: 0 0 10px; }
+
+/* ---------- plot ---------- */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 16px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 14px; margin-bottom: 6px; }
+.legend label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.key { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+.key.half { width: 11px; }
+.key.half + .key.half { margin-left: -5px; }
+.legend .note { color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.legend button, .listhead button, .listhead input { height: 32px; font-size: 14px; }
+.filter { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-2); }
+#cls button { min-width: 40px; }
+#ar { width: 90px; }
+.stage { display: grid; grid-template-columns: 34px minmax(0, 1fr) 34px; gap: 6px; align-items: center; }
+.stage > button { height: 72px; padding: 0; display: grid; place-items: center; border-color: transparent; color: var(--ink-2); }
+.stage > button:hover { border-color: var(--axis); color: var(--ink); }
+.tools { margin-left: auto; display: flex; gap: 8px; }
+.legend input { appearance: none; width: 16px; height: 16px; margin: 0; border: 1px solid var(--axis); border-radius: 4px; background: var(--card); display: grid; place-items: center; cursor: pointer; }
+.legend input:checked::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--ink-2); border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); }
+#plot { position: relative; min-height: 428px; }
+#plot.busy { opacity: .5; }
+#empty { position: absolute; inset: 0 0 78px; display: grid; place-items: center; text-align: center;
+         color: var(--ink-2); pointer-events: none; padding: 20px; }
+#tip { position: absolute; z-index: 5; pointer-events: none; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font-size: 13px; white-space: nowrap;
+       background: color-mix(in srgb, var(--card) 75%, transparent); text-shadow: 0 0 3px var(--card), 0 0 3px var(--card), 0 0 5px var(--card); }
+#tip b { font-variant-numeric: tabular-nums; }
+#tip .when { color: var(--ink-2); }
+#tip .val { display: flex; align-items: center; gap: 6px; }
+#tip .val span:last-child { color: var(--ink-2); }
+.u-select { background: var(--band); }
+.u-cursor-x { border-color: var(--ink-2) !important; }
+
+/* ---------- flare list ---------- */
+h2 { font-size: 17px; font-weight: 650; margin: 0; }
+.listhead { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-bottom: 8px; }
+.listhead span { color: var(--ink-2); flex: 1; min-width: 120px; }
+.scroll { overflow: auto; max-height: 640px; border-top: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th { position: sticky; top: 0; background: var(--card); text-align: center; font-weight: 600; z-index: 1;
+     box-shadow: inset 0 -1px var(--axis); white-space: nowrap; }
+th, td { padding: 6px 10px; }
+th button { border: 0; background: none; padding: 0; height: auto; font-weight: 600; }
+td { border-bottom: 1px solid var(--line); white-space: nowrap; text-align: center; }
+tr.flare { cursor: pointer; }
+tr.flare:hover { background: var(--wash); }
+tr.picked, tr.picked:hover { background: var(--pick); }
+td small { color: var(--ink-2); }
+th:first-child, td.num { width: 1%; }
+td.num { color: var(--ink-2); }
+th.icon { width: 1%; padding: 6px 16px; }
+td.icon { padding-top: 0; padding-bottom: 0; }
+td.icon a { display: inline-grid; place-items: center; width: 40px; height: 32px; border-radius: 6px; }
+td.icon a:hover { background: var(--wash); }
+a { color: var(--link); text-decoration: none; }
+a:hover, a:focus-visible { text-decoration: underline; }
+tr.more td { white-space: normal; background: var(--soft); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 30px; align-items: center; margin: 2px 0; }
+.facts div { display: grid; text-align: left; }
+.facts span { color: var(--ink-2); font-size: 13px; }
+.facts .acts { margin-left: auto; display: flex; gap: 8px; }
+.facts button { height: 32px; font-size: 14px; }
+
+/* ---------- text at the bottom ---------- */
+.about { font-size: 14px; padding: 4px 2px; }
+.about > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 40px; margin-top: 8px; }
+.about p { margin: 0; color: var(--ink-2); }
+.about b { color: var(--ink); font-weight: 600; }
+footer { margin-top: 16px; font-size: 14px; color: var(--ink-2); text-align: center; }
+
+/* ---------- smaller screens ---------- */
+@media (max-width: 960px) {
+  .quick { margin-left: 0; }
+  .about > div { grid-template-columns: 1fr; }
+  .title { background: linear-gradient(90deg, rgba(0,0,0,.4), rgba(0,0,0,.66) 15%, rgba(0,0,0,.66) 85%, rgba(0,0,0,.3)), #140800 url(title.jpg) right 50% / cover no-repeat; }
+}
+@media (max-width: 600px) {
+  .row { display: grid; grid-template: "a c f" "b d d" "e e e" / max-content 1fr 1fr; gap: 8px 6px; }
+  .from { grid-area: a; } .to { grid-area: b; } .go { grid-area: c; } #latest { grid-area: f; } #month { grid-area: d; min-width: 0; } #spans { grid-area: e; }
+  .go, #latest { padding: 0; font-size: 14px; min-width: 0; }
+  .quick { display: contents; }
+  .time-box > span { width: 36px; }
+  #spans button { flex: 1; padding: 0 2px; white-space: nowrap; }
+  .facts { position: sticky; left: 10px; width: calc(100vw - 72px); }
+  .stage { grid-template-columns: 24px minmax(0, 1fr) 24px; gap: 2px; }
+  .title { background: linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,.6)), #140800 url(title.jpg) right 50% / cover no-repeat; }
+  .listhead span { flex-basis: 100%; }
+  .date input[type=text] { width: 126px; padding: 0 28px 0 6px; } input[type=text].time { width: 56px; padding: 0 5px; } #month { width: auto; padding: 0 4px; } .card { padding: 10px 8px; }
+}
+@media (max-width: 340px) { .time-box > span { display: none; } }
+</style>
+</head>
+<body>
+<!-- ---------- title ---------- -->
+<header class="title"><div>
+  <h1>GOES X-ray Flux and Solar Flares</h1>
+  <p class="sub">Interactive viewer and archive of science-quality GOES soft X-ray data and solar flares since Solar Cycle 24</p>
+</div></header>
+<main>
+
+<!-- ---------- top lines ---------- -->
+  <p class="info">This page uses science-quality 1-minute data from NOAA/NCEI. All times are in UT. <span id="have"></span></p>
+  <p class="usage">Drag in the plot to zoom. Use the arrows beside it to move in time. Click a flare to see its details. Click a class, AR number or icon to open its page.</p>
+
+<!-- ---------- dates and buttons ---------- -->
+<!-- data-h: length of the time range in hours -->
+  <form class="row" id="range">
+    <div class="time-box from" role="group" aria-label="Start">
+      <span>From</span>
+      <div class="date"><input type="text" id="d0" aria-label="Start date" autocomplete="off" maxlength="10">
+        <button type="button" data-side="0" aria-label="Choose the start date" title="Calendar" aria-expanded="false"></button></div>
+      <input type="text" id="h0" class="time" aria-label="Start time" autocomplete="off" maxlength="5">
+    </div>
+    <div class="time-box to" role="group" aria-label="End">
+      <span>to</span>
+      <div class="date"><input type="text" id="d1" aria-label="End date" autocomplete="off" maxlength="10">
+        <button type="button" data-side="1" aria-label="Choose the end date" title="Calendar" aria-expanded="false"></button></div>
+      <input type="text" id="h1" class="time" aria-label="End time" autocomplete="off" maxlength="5">
+    </div>
+    <button type="submit" class="go">Plot</button>
+    <div class="quick">
+      <div class="group" id="spans" role="group" aria-label="Length of the time range">
+        <button type="button" data-h="6" title="6 hours">6 h</button>
+        <button type="button" data-h="24" title="1 day">1 d</button>
+        <button type="button" data-h="72" title="3 days">3 d</button>
+        <button type="button" data-h="168" title="7 days">7 d</button>
+        <button type="button" data-h="336" title="14 days">14 d</button>
+        <button type="button" data-h="648" title="27 days">27 d</button>
+      </div>
+      <select id="month" aria-label="Go to month"></select>
+      <button type="button" id="latest" title="Go to the newest data">Latest</button>
+    </div>
+    <div id="cal" role="dialog" aria-label="Calendar" hidden></div>
+  </form>
+
+  <p class="error" id="error" role="alert" hidden></p>
+
+<!-- ---------- plot ---------- -->
+  <section class="card" aria-label="X-ray flux">
+    <div class="legend">
+      <label><input type="checkbox" id="showLong" checked><span class="key" style="background:var(--long)"></span>1–8 Å</label>
+      <label><input type="checkbox" id="showShort" checked><span class="key" style="background:var(--short)"></span>0.5–4 Å</label>
+      <span class="note" id="satNote"></span>
+      <span class="note" id="fillNote" hidden><span class="key half" style="background:var(--long-2)"></span><span class="key half" style="background:var(--short-2)"></span><span id="fillText"></span></span>
+      <div class="tools"><button type="button" id="out" disabled>Zoom out</button><button type="button" id="png">Save PNG</button></div>
+    </div>
+    <div class="stage">
+      <button type="button" id="prev" aria-label="Earlier" title="Earlier"></button>
+      <div id="plot"><div id="empty" hidden></div><div id="tip" hidden></div></div>
+      <button type="button" id="next" aria-label="Later" title="Later"></button>
+    </div>
+  </section>
+
+<!-- ---------- flare list ---------- -->
+  <section class="card" aria-label="Flares">
+    <div class="listhead">
+      <h2>Flare list</h2>
+      <span id="count"></span>
+      <div class="filter">Class <div class="group" id="cls" role="group" aria-label="Flare class">
+        <button type="button" data-c="C" aria-pressed="false">C</button>
+        <button type="button" data-c="M" aria-pressed="false">M</button>
+        <button type="button" data-c="X" aria-pressed="false">X</button>
+      </div></div>
+      <label class="filter">NOAA AR <input type="text" id="ar" inputmode="numeric" autocomplete="off" maxlength="12"></label>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr>
+        <th>#</th>
+        <th><button type="button" data-sort="t">Date</button></th>
+        <th>Start</th>
+        <th>Peak</th>
+        <th>End</th>
+        <th><button type="button" data-sort="flux">Class</button></th>
+        <th>NOAA AR</th>
+        <th>Location</th>
+        <th class="icon">SolarMonitor</th>
+        <th class="icon">Helioviewer</th>
+      </tr></thead>
+      <tbody id="list"></tbody></table></div>
+  </section>
+
+<!-- ---------- text at the bottom ---------- -->
+  <section class="about">
+    <h2>Data and definitions</h2>
+    <div>
+      <p><b>Flux.</b> The curves show science-quality L2 1-minute averages from the GOES X-ray Sensor (XRS), provided by NOAA/NCEI
+        (<a href="https://www.ncei.noaa.gov/products/goes-1-15/space-weather-instruments" target="_blank" rel="noopener">GOES-8 to 15</a>,
+        <a href="https://www.ncei.noaa.gov/products/goes-r-extreme-ultraviolet-xray-irradiance" target="_blank" rel="noopener">GOES-16 and later</a>).
+        Gaps are filled from the secondary satellite without rescaling and drawn in a lighter color.</p>
+      <p><b>Location and NOAA AR.</b> Both are taken from the
+        <a href="https://www.spaceweather.gov/products/solar-and-geophysical-event-reports" target="_blank" rel="noopener">SWPC event reports</a>.
+        If they are missing there, they are taken from SolarSoft. If SolarSoft has no location either, the less precise
+        location from GOES XRS is used.</p>
+      <p><b>Flares.</b> The list includes flares of C class and above from NOAA's science-quality
+        <a href="https://archive.data.noaa.gov/satellite-spaceweather/GOES1-15/docs/goes_science_quality_data/GOES_Flare_Report_ReadMe.pdf" target="_blank" rel="noopener">GOES flare report</a>.
+        The peak is the time of the highest flux at 1–8 Å. The end is the time when the flux above the background has dropped
+        to half of its peak.</p>
+      <p><b>Links.</b> The class opens the flare page of
+        <a href="https://www.lmsal.com/solarsoft/latest_events_archive.html" target="_blank" rel="noopener">SolarSoft Latest Events</a>,
+        and the AR number opens the region page of <a href="https://www.solarmonitor.org/" target="_blank" rel="noopener">SolarMonitor</a>.
+        The two icons open SolarMonitor for the day of the flare and <a href="https://helioviewer.org/" target="_blank" rel="noopener">Helioviewer</a>
+        at the time of the flare peak.</p>
+      <p><b>Class.</b> The class is given by the peak flux at 1–8 Å, including the background. Flares before December 2019 have
+        a higher class here than in older lists because of NOAA's updated calibration. Their original class is shown in the
+        flare details.</p>
+      <p><b>List and filters.</b> Click Date or Class at the top of the table to sort the list. Choose one or more classes or
+        type an AR number to see only those flares. The web address of this page keeps the time range and the filters.</p>
+    </div>
+  </section>
+
+<!-- ---------- last line ---------- -->
+  <footer><span id="creator"></span><span id="fresh"></span></footer>
+</main>
+
+<script src="lib/uPlot.iife.min.js"></script>
+<script>
+"use strict";
+/* ---------- settings ---------- */
+const FIRST_DAYS = 3;            // days shown when the page opens
+const MAX_DAYS = 366;            // longest time range
+const MAX_ROWS = 500;            // most flares in the list at once
+const MIN_FLUX = 1e-6;           // flares below C class are left out
+
+const PLOT_HEIGHT = 428;         // height of the plot in px
+const LINE = 2.5;                // width of the curves in px, up to 3 days
+const LINE_LONG = 2;             // width of the curves in px, for more than 3 days
+const TICKS = 14;                // text size of the numbers and dates at the axes
+const LABEL = 17;                // text size of the axis labels
+const LABEL_X = "Time (UT)", LABEL_LEFT = "X-Ray Flux (W/m²)", LABEL_RIGHT = "Flare Class";
+
+/* The pages that open from the flare list. f is a flare; dayOf(f) is its date, such as 20170906 */
+const solarSoft = f => { const s = f.ssw, d = s.slice(0, 8); return `https://www.lmsal.com/solarsoft/latest_events_archive/events_summary/${d.slice(0, 4)}/${d.slice(4, 6)}/${d.slice(6)}/gev_${d}_${s.slice(8, 12)}/index.html`; };
+const regionPage = f => `https://www.solarmonitor.org/region_pop.html?date=${dayOf(f)}&type=${f.peak < "2011" ? "smdi" : "shmi"}_maglc&region=${f.ar}`;
+const sunPage = f => `https://www.solarmonitor.org/index.php?date=${dayOf(f)}`;
+const viewer = f => `https://helioviewer.org/?date=${f.peak}:00.000Z&imageScale=2.4204409&centerX=0&centerY=0&imageLayers=%5B${channel(f)[1]},1,100%5D`;
+const channel = f => f.peak < "2010-06" ? ["EIT 195", "SOHO,EIT,EIT,195"] : ["AIA 131", "SDO,AIA,AIA,131"];   // AIA images start in mid 2010
+const dayOf = f => f.peak.slice(0, 10).replace(/-/g, "");
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const MIN = 60, DAY = 86400;
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const iso = t => new Date(t * 1000).toISOString();
+const shown = t => iso(t).slice(0, 16).replace("T", " ");
+const secs = s => Date.parse(s + ":00Z") / 1000;                 // "2017-09-06T12:02"
+const monthOf = t => iso(t).slice(0, 7);
+const SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+const power = n => "10⁻" + String(Math.abs(n)).replace(/\d/g, d => SUP[d]);
+function sci(v, digits = 2) {
+  if (v == null) return "–";
+  const e = Math.floor(Math.log10(v));
+  if (e > -3) return v.toPrecision(3);
+  return (v / 10 ** e).toFixed(digits) + " × " + power(e);
+}
+function classOf(f) {                                             // cut, not rounded: 4.19e-5 is M4.1
+  if (f < 1e-8) return "below A1";
+  const i = Math.min(4, Math.floor(Math.log10(f) + 8 + 1e-9));
+  return "ABCMX"[i] + (Math.floor(f / 10 ** (i - 8) * 10 + 1e-6) / 10).toFixed(1);
+}
+const place = ([, lat, lon]) => (lat < 0 ? "S" : "N") + String(Math.abs(lat)).padStart(2, "0") + (lon < 0 ? "E" : "W") + String(Math.abs(lon)).padStart(2, "0");
+function span(s) {
+  const m = Math.round(s / 60);
+  if (m < 120) return m + " min";
+  const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), r = m % 60;
+  return [d && d + " d", h && h + " h", r && r + " min"].filter(Boolean).join(" ");
+}
+function readTime(date, time, isEnd) {                             // "2017-09-06" or "20170906", and "08:00", "0800" or "8"
+  const m = date.trim().match(/^(\d{4})[-\/.]?(\d\d)[-\/.]?(\d\d)$/), h = time.trim().match(/^(?:(\d{1,2}):?(\d\d)?)?$/);
+  if (!m || !h) return null;
+  const day = Date.UTC(m[1], m[2] - 1, m[3]), d = new Date(day);
+  if (d.getUTCMonth() !== m[2] - 1 || d.getUTCDate() !== +m[3] || h[1] > 24 || h[2] > 59) return null;
+  if (h[1] == null) return day / 1000 + (isEnd ? DAY : 0);         // an end date without a time includes that day
+  return day / 1000 + h[1] * 3600 + (h[2] || 0) * MIN;
+}
+
+/* ---------- data ---------- */
+let index = { months: {} };
+const store = new Map();                                          // month -> { start, long, short, sat, flares }
+
+async function getIndex() {
+  if (window.GOES_DATA) return window.GOES_DATA.index;
+  const r = await fetch("data/index.json", { cache: "no-cache" });
+  if (!r.ok) throw new Error("index");
+  return r.json();
+}
+function getMonth(month) {
+  if (!store.has(month)) {
+    const job = loadMonth(month);
+    job.catch(() => store.delete(month));                         // allow another try
+    store.set(month, job);
+  }
+  return store.get(month);
+}
+async function loadMonth(month) {
+  let bytes, flares;
+  if (window.GOES_DATA) {
+    const d = window.GOES_DATA[month];
+    bytes = Uint8Array.from(atob(d.flux), c => c.charCodeAt(0)).buffer;
+    flares = d.flares;
+  } else {
+    const known = index.months[month];
+    [bytes, flares] = await Promise.all([`data/${month}.bin?v=${known.check}`, `data/${month}.json?v=${known.list}`].map(async (u, i) => {   // the numbers let the browser see new data
+      const r = await fetch(u);
+      if (!r.ok) throw new Error(u);
+      return i ? r.json() : r.arrayBuffer();
+    }));
+  }
+  const n = bytes.byteLength / 5;
+  flares = flares.filter(f => f.flux >= MIN_FLUX);
+  const start = secs(month + "-01T00:00"), short = new Uint16Array(bytes, 2 * n, n);
+  for (const f of flares) { f.t = secs(f.peak); f.a = secs(f.start); f.b = secs(f.end); f.short = shortPeak(f, short, start); }
+  return { start, n, long: new Uint16Array(bytes, 0, n), short, sat: new Uint8Array(bytes, 4 * n, n), flares };
+}
+/* Highest 0.5-4 A flux from the start to the end of a flare. Not given if data are missing in the rise, where this peak is */
+function shortPeak(f, short, start) {
+  const at = t => Math.round((t - start) / MIN);
+  let top = 0, missing = 0;
+  for (let i = Math.max(0, at(f.a)); i <= Math.min(short.length - 1, at(f.b)); i++) {
+    if (short[i] > top) top = short[i];
+    if (!short[i] && i <= at(f.t)) missing++;
+  }
+  return top && missing <= .1 * (f.t - f.a) / MIN ? FLUX[top] : null;
+}
+const FLUX = new Float64Array(65536);
+for (let i = 1; i < 65536; i++) FLUX[i] = 10 ** ((i - 1) / 65534 * 7 - 9);
+
+/* ---------- what is shown now ---------- */
+let view = { a: 0, b: 0 };                                        // time range in seconds
+let now = { x: [], long: [], short: [], sat: [], prim: [], flares: [] };
+let picked = null, hot = null, visible = [], zooms = [], zoomedAt = 0, sort = { key: "t", dir: 1 }, plot = null, turn = 0;
+
+/* ---------- time range ---------- */
+function say(text) { $("error").textContent = text || ""; $("error").hidden = !text; }
+
+async function show(a, b, { zoom = false, keepPick = false } = {}) {
+  a = Math.round(a / MIN) * MIN; b = Math.round(b / MIN) * MIN;
+  if (b - a < 10 * MIN) { const c = (a + b) / 2; a = Math.floor(c / MIN - 5) * MIN; b = a + 10 * MIN; }
+  if (b - a > MAX_DAYS * DAY) { say(`Please choose at most ${MAX_DAYS} days.`); return; }
+  say("");
+  if (zoom && (view.a !== a || view.b !== b)) zooms.push({ ...view });
+  $("out").disabled = !zooms.length;
+  view = { a, b };
+  hot = null;
+  if (!keepPick) picked = null;
+  [$("d0").value, $("h0").value] = shown(a).split(" "); [$("d1").value, $("h1").value] = shown(b).split(" ");
+  document.querySelectorAll("#spans button").forEach(x => x.setAttribute("aria-pressed", Math.abs(x.dataset.h * 3600 - (b - a)) < 90));
+  const myTurn = ++turn;
+  $("plot").classList.add("busy");
+  const wanted = [];
+  for (let t = a; ; t = secs(monthOf(t) + "-01T00:00") + 32 * DAY) {
+    const m = monthOf(t);
+    if (secs(m + "-01T00:00") > b) break;
+    if (index.months[m]) wanted.push(m);
+  }
+  let parts;
+  try { parts = await Promise.all(wanted.map(getMonth)); }
+  catch { if (myTurn === turn) { say("The data could not be loaded. Please try again."); $("plot").classList.remove("busy"); } return; }
+  if (myTurn !== turn) return;                                    // a newer request has started
+  collect(parts, a, b);
+  $("plot").classList.remove("busy");
+  list();
+  if (picked) reveal();
+  draw();
+  writeAddress();
+}
+
+function collect(parts, a, b) {
+  const n = Math.floor((b - a) / MIN) + 1;
+  const x = new Array(n), long = new Array(n).fill(null), short = new Array(n).fill(null), sat = new Uint8Array(n);
+  for (let i = 0; i < n; i++) x[i] = a + i * MIN;
+  const flares = [];
+  for (const p of parts) {
+    const first = Math.max(0, Math.ceil((a - p.start) / MIN)), last = Math.min(p.n - 1, Math.floor((b - p.start) / MIN));
+    const shift = (p.start - a) / MIN;
+    for (let k = first; k <= last; k++) {
+      if (p.long[k]) long[k + shift] = FLUX[p.long[k]];
+      if (p.short[k]) short[k + shift] = FLUX[p.short[k]];
+      sat[k + shift] = p.sat[k];
+    }
+    for (const f of p.flares) if (f.t >= a && f.t <= b) flares.push(f);
+  }
+  now = { x, long, short, sat, prim: x.length ? satsOf(x) : [], flares };
+}
+
+/* The primary satellite at each minute, from the list that update_data.py saves in index.json */
+function satsOf(x) {
+  let k = 0;
+  const out = new Uint8Array(x.length), since = index.primary.map(([d, s]) => [secs(d), s]);
+  for (let i = 0; i < x.length; i++) {
+    while (k + 1 < since.length && x[i] >= since[k + 1][0]) k++;
+    out[i] = since[k][1];
+  }
+  return out;
+}
+
+/* ---------- address ---------- */
+function writeAddress() {
+  if (location.hash === "#toggle-goatcounter") return;             // the visitor counter needs this address, see below
+  const q = new URLSearchParams({ start: iso(view.a).slice(0, 16), end: iso(view.b).slice(0, 16) });
+  if (classes.size) q.set("class", [..."CMX"].filter(c => classes.has(c)).join(""));
+  if (region()) q.set("ar", region());
+  try { history.replaceState(null, "", "#" + q.toString().replace(/%3A/g, ":")); } catch { /* not possible in some previews */ }
+}
+function readAddress() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const time = (name, isEnd) => { const [d, h] = (q.get(name) || "").split("T"); return readTime(d, h || "", isEnd); };
+  const a = time("start"), b = time("end", true);
+  classes.clear();
+  for (const c of q.get("class") || "") if ("CMX".includes(c)) classes.add(c);
+  showClasses();
+  $("ar").value = q.get("ar") || "";
+  return a && b && b > a ? { a, b } : null;
+}
+
+/* ---------- filters ---------- */
+const classes = new Set();                                        // empty: all classes
+const region = () => $("ar").value.replace(/\D/g, "");
+const showClasses = () => document.querySelectorAll("#cls button").forEach(b => b.setAttribute("aria-pressed", classes.has(b.dataset.c)));
+function filtered() {
+  const ar = region();                                            // 12673, 2673 and the first digits of them all work
+  return now.flares.filter(f => (!classes.size || classes.has(f.class[0])) &&
+    (!ar || (f.ar && (String(f.ar).startsWith(ar) || String(f.ar).slice(1).startsWith(ar)))));
+}
+
+/* ---------- plot ---------- */
+function yRange() {
+  let lo = Infinity, hi = 0;
+  for (const s of [$("showLong").checked && now.long, $("showShort").checked && now.short]) if (s) for (const v of s) if (v) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (!hi) return [1e-8, 1e-3];
+  return [10 ** Math.max(-9, Math.floor(Math.log10(lo))), 10 ** Math.min(-2, Math.max(-4, Math.ceil(Math.log10(hi * 1.6))))];
+}
+function timeTicks(u, ticks, axis, space, incr) {
+  let day = "";
+  return ticks.map(t => {
+    const s = iso(t), d = new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+    if (incr >= DAY) return d + (day.slice(0, 4) !== s.slice(0, 4) ? "\n" + s.slice(0, 4) : "") + (day = s, "");
+    const label = s.slice(11, 16) + (day !== s.slice(0, 10) ? "\n" + d + (day.slice(0, 4) !== s.slice(0, 4) ? " " + s.slice(0, 4) : "") : "");
+    day = s.slice(0, 10);
+    return label;
+  });
+}
+function lines() {
+  const own = [], fill = [];                                        // each channel as two lines: primary and secondary
+  for (const v of [now.short, now.long]) {
+    const second = i => now.sat[i] && now.sat[i] !== now.prim[i];
+    own.push(v.map((y, i) => second(i) ? null : y));
+    fill.push(v.map((y, i) => [-2, -1, 0, 1, 2].some(d => second(i + d)) ? y : null));   // two minutes more on each side join the lines
+  }
+  return [now.x, own[0], fill[0], own[1], fill[1]];
+}
+/* Thinner lines for more than 3 days */
+const lineWidth = () => view.b - view.a > 3 * DAY ? LINE_LONG : LINE;
+/* When zoomed in, cut the line one pixel earlier at a gap, so that no stub is left */
+const cleanGaps = (u, series, i0, i1, gaps) => u.bbox.width / now.x.length < .5 ? gaps : gaps.map(([a, b]) => [a - 1, b + 1]);
+/* k makes everything larger, for a sharp PNG also on normal screens */
+function options(width, height, k = 1) {
+  const ink = css("--ink-2"), font = Math.round(TICKS * k) + "px " + FONT, labelFont = Math.round(LABEL * k) + "px " + FONT, grid = { stroke: css("--grid"), width: k };
+  return {
+    width: width * k, height: height * k, legend: { show: false }, padding: [24, width < 500 ? 28 : 54, 4, 0].map(v => v * k),
+    tzDate: ts => uPlot.tzDate(new Date(ts * 1000), "Etc/UTC"),
+    scales: { x: { time: true, range: () => [view.a, view.b] }, y: { distr: 3, range: yRange } },
+    axes: [
+      { stroke: ink, font, grid, ticks: { stroke: css("--axis"), width: k, size: 5 * k }, gap: 5 * k, values: timeTicks, size: 52 * k, space: 84 * k,
+        label: LABEL_X, labelFont, labelSize: 26 * k },
+      { stroke: ink, font, grid, ticks: { show: false }, gap: 5 * k, size: 58 * k, label: LABEL_LEFT, labelFont, labelSize: 28 * k,
+        splits: u => { const out = []; for (let e = Math.round(Math.log10(u.scales.y.min)); e <= Math.round(Math.log10(u.scales.y.max)); e++) out.push(10 ** e); return out; },
+        values: (u, s) => s.map(v => power(Math.round(Math.log10(v)))) },
+    ],
+    series: [{}, ...[["--short", "showShort"], ["--short-2", "showShort"], ["--long", "showLong"], ["--long-2", "showLong"]]
+      .map(([color, box]) => ({ stroke: css(color), width: lineWidth() * k, show: $(box).checked, points: { show: false }, gaps: cleanGaps }))],
+    hooks: { drawClear: [under], draw: [u => over(u, k)] },
+  };
+}
+function draw() {
+  const names = list => [...new Set(list)].map(n => "GOES-" + n).join(", ");
+  $("satNote").textContent = "Data from " + names(now.sat.filter((n, i) => n && n === now.prim[i]));
+  $("fillText").textContent = "Gaps filled from " + names(now.sat.filter((n, i) => n && n !== now.prim[i]));
+  const empty = !now.long.some(v => v) && !now.short.some(v => v);
+  $("empty").hidden = !empty;
+  $("empty").textContent = empty ? "There are no data in this time range. " + monthsText() : "";
+  $("fillNote").hidden = !now.sat.some((s, i) => s && s !== now.prim[i]);
+  if (plot) plot.destroy();
+  const o = options($("plot").clientWidth, PLOT_HEIGHT);
+  o.cursor = { y: false, points: { size: 7 }, drag: { x: true, y: false, setScale: false } };
+  o.hooks.setCursor = [tip];
+  o.hooks.setSelect = [u => {
+    if (u.select.width < 4) return;
+    const a = u.posToVal(u.select.left, "x"), b = u.posToVal(u.select.left + u.select.width, "x");
+    u.setSelect({ left: 0, width: 0, top: 0, height: 0 }, false);
+    zoomedAt = performance.now();
+    show(a, b, { zoom: true, keepPick: true });
+  }];
+  plot = new uPlot(o, lines(), $("plot"));
+  plot.over.addEventListener("click", clicked);
+  fingerZoom(plot);
+  plot.over.addEventListener("mouseleave", () => { $("tip").hidden = true; point(null); });
+}
+
+/* The chart library zooms with the mouse only. On phones and tablets, drag sideways with one finger; up and down still scrolls */
+function fingerZoom(u) {
+  const o = u.over, at = e => Math.min(Math.max(e.clientX - o.getBoundingClientRect().left, 0), o.clientWidth);
+  let from = null;
+  const mark = (left, width) => u.setSelect({ left, width, top: 0, height: width ? o.clientHeight : 0 }, false);
+  o.style.touchAction = "pan-y";
+  o.addEventListener("pointerdown", e => { if (e.pointerType === "touch" && e.isPrimary) from = at(e); });
+  o.addEventListener("pointermove", e => { if (from != null && e.isPrimary) mark(Math.min(from, at(e)), Math.abs(at(e) - from)); });
+  o.addEventListener("pointercancel", () => { from = null; mark(0, 0); });
+  o.addEventListener("pointerup", e => {
+    if (from == null) return;
+    const a = Math.min(from, at(e)), b = Math.max(from, at(e));
+    from = null;
+    mark(0, 0);
+    if (b - a < 12) return;                                       // only a tap
+    zoomedAt = performance.now();
+    show(u.posToVal(a, "x"), u.posToVal(b, "x"), { zoom: true, keepPick: true });
+  });
+}
+
+/* ---------- saved PNG ---------- */
+/* The plot with its legend as a picture, always in the light colors */
+async function savePng() {
+  const W = 1200, H = 508, top = 44, dpr = devicePixelRatio || 1, k = Math.max(1, 2 / dpr), r = dpr * k;
+  const root = document.documentElement, box = el("div");
+  box.style.cssText = "position:absolute;left:-99999px;top:0";
+  document.body.append(box);
+  root.classList.add("light");
+  const o = options(W, H, k);
+  o.cursor = { show: false };
+  const u = new uPlot(o, lines(), box);
+  for (let i = 0; i < 5; i++) await null;                          // uPlot draws right after this function pauses
+  const out = document.createElement("canvas"), c = out.getContext("2d");
+  out.width = u.ctx.canvas.width; out.height = u.ctx.canvas.height + top * r;
+  c.fillStyle = css("--card"); c.fillRect(0, 0, out.width, out.height);
+  c.drawImage(u.ctx.canvas, 0, top * r);
+  c.font = `${14 * r}px ${FONT}`; c.textBaseline = "middle";
+  let x = 20 * r;
+  const y = 26 * r;
+  const item = (text, ...colors) => {
+    for (const color of colors) { c.fillStyle = css(color); c.fillRect(x, y - 1.5 * r, (colors.length > 1 ? 10 : 18) * r, 3 * r); x += (colors.length > 1 ? 11 : 24) * r; }
+    if (colors.length > 1) x += 5 * r;
+    c.fillStyle = css("--ink"); c.fillText(text, x, y); x += c.measureText(text).width + 22 * r;
+  };
+  if ($("showLong").checked) item("1–8 Å", "--long");
+  if ($("showShort").checked) item("0.5–4 Å", "--short");
+  item($("satNote").textContent);
+  if (!$("fillNote").hidden) item($("fillText").textContent, "--long-2", "--short-2");
+  c.textAlign = "right"; c.fillStyle = css("--ink"); c.fillText(`${shown(view.a)} to ${shown(view.b)} UT`, out.width - 28 * r, y);
+  root.classList.remove("light");
+  u.destroy(); box.remove();
+  const name = t => shown(t).replace(/[-:]/g, "").replace(" ", "_");
+  const a = el("a");
+  a.href = URL.createObjectURL(await new Promise(done => out.toBlob(done, "image/png")));
+  a.download = `GOES_SXR_${name(view.a)}_${name(view.b)}.png`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+/* Behind the lines: marked flares */
+function under(u) {
+  const c = u.ctx, { left, top, width, height } = u.bbox, X = t => u.valToPos(t, "x", true);
+  c.save();
+  for (const f of marked()) box(f.a, f.b);
+  c.restore();
+  function box(a, b) {
+    const x0 = Math.max(left, X(a)), x1 = Math.min(left + width, X(b));
+    if (x1 > x0) { c.fillStyle = css("--band"); c.fillRect(x0, top, x1 - x0, height); }
+  }
+}
+/* The flares that are marked on the curve: the selected one and the one under the mouse */
+const marked = () => [...new Set([picked, hot])].filter(f => f && visible.includes(f));
+
+/* In front of the lines: class letters, marked flares */
+function over(u, k) {
+  const c = u.ctx, r = (devicePixelRatio || 1) * k, { left, top, width, height } = u.bbox;
+  const X = t => u.valToPos(t, "x", true), Y = v => u.valToPos(v, "y", true);
+  const ink = css("--ink"), ink2 = css("--ink-2"), card = css("--card"), font = FONT;
+  c.save();
+  c.font = `600 ${15 * r}px ${font}`; c.fillStyle = ink2; c.textAlign = "center"; c.textBaseline = "middle";
+  if ($("showLong").checked) "ABCMX".split("").forEach((letter, i) => {        // classes belong to 1-8 A
+    const y = Y(10 ** (i - 7.5));
+    if (y > top && y < top + height) c.fillText(letter, left + width + 14 * r, y);
+  });
+  if ($("showLong").checked && width > 400 * r) {                 // no room for this label on a phone
+    c.save(); c.font = `${LABEL * r}px ${font}`; c.translate(left + width + 41 * r, top + height / 2); c.rotate(-Math.PI / 2);
+    c.fillText(LABEL_RIGHT, 0, 0); c.restore();
+  }
+
+  // a slim arrow and the class at the peak of the marked flares
+  c.textBaseline = "alphabetic"; c.lineCap = "round"; c.lineJoin = "round";
+  for (const f of marked()) {
+    const x = X(f.t), y = ($("showLong").checked ? Y(f.flux) : top + 26 * r) - 5 * r;      // the tip, just above the curve
+    const ly = Math.max(y - 21 * r, 12 * r), y0 = Math.min(ly + 5 * r, y - 7 * r);          // the class, and the start of the line
+    const arrow = () => {
+      c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y - 5 * r); c.stroke();
+      c.beginPath(); c.moveTo(x - 4 * r, y - 8 * r); c.lineTo(x, y); c.lineTo(x + 4 * r, y - 8 * r); c.quadraticCurveTo(x, y - 5.5 * r, x - 4 * r, y - 8 * r); c.closePath();
+    };
+    c.strokeStyle = card; c.lineWidth = 4 * r; arrow(); c.stroke();                       // thin halo, so it stands out from the lines
+    c.strokeStyle = c.fillStyle = ink; c.lineWidth = 1.4 * r; arrow(); c.fill();
+    c.font = `${14 * r}px ${font}`;
+    const half = c.measureText(f.class).width / 2 + 3 * r, lx = Math.min(Math.max(x, left + half), left + width - half);
+    c.lineWidth = 3 * r; c.strokeStyle = card; c.strokeText(f.class, lx, ly); c.fillText(f.class, lx, ly);
+  }
+
+  c.restore();
+}
+
+/* ---------- mouse ---------- */
+function flareAt(u) {                                             // the flare under the mouse, from its start to its end
+  const x = u.cursor.left, t = u.posToVal(x, "x");
+  let best = null, d = Infinity;
+  for (const f of visible) {
+    const e = Math.abs(u.valToPos(f.t, "x") - x);
+    if (e < d && (e <= 8 || (t >= f.a && t <= f.b))) { d = e; best = f; }
+  }
+  return best;
+}
+function point(f) {                                               // mark another flare on the curve
+  if (f === hot) return;
+  hot = f;
+  if (plot) plot.redraw(false);
+}
+function tip(u) {
+  const box = $("tip"), i = u.cursor.idx;
+  if (i == null || u.cursor.left < 0) { box.hidden = true; return; }
+  const s = now.sat[i], f = flareAt(u);
+  point(f);
+  box.replaceChildren(el("div", shown(now.x[i]) + " UT", "when"));
+  if (f) box.append(el("div", `${f.class} flare` + (f.ar ? `, AR ${f.ar}` : "")));
+  for (const [name, on, color, v] of [["1–8 Å", $("showLong").checked, "--long", now.long[i]], ["0.5–4 Å", $("showShort").checked, "--short", now.short[i]]]) {
+    if (!on) continue;
+    const row = el("div", null, "val"), key = el("span", null, "key");
+    key.style.background = `var(${color})`;
+    row.append(key, el("b", v ? sci(v) + (color === "--long" ? `  (${classOf(v)})` : "") : "no data"), el("span", name));
+    box.append(row);
+  }
+  if (s) box.append(el("div", "GOES-" + s + (s !== now.prim[i] ? ", secondary satellite" : ""), "when"));
+  box.hidden = false;
+  const ox = u.over.offsetLeft + u.cursor.left, w = box.offsetWidth;
+  box.style.left = (ox + 16 + w > $("plot").clientWidth ? ox - w - 14 : ox + 16) + "px";
+  box.style.top = u.over.offsetTop + Math.min(u.cursor.top, u.over.clientHeight - box.offsetHeight) + "px";
+  u.over.style.cursor = f ? "pointer" : "crosshair";
+}
+function clicked() {
+  if (performance.now() - zoomedAt < 300) return;                 // the end of a drag is not a click
+  const f = flareAt(plot);
+  if (f) pick(f, true);
+}
+/* ---------- flare list ---------- */
+function link(text, url) { const a = el("a", text); a.href = url; a.target = "_blank"; a.rel = "noopener"; return a; }
+const ICON = {
+  prev: '<path d="M14.5 5l-7 7 7 7"/>',
+  next: '<path d="M9.5 5l7 7-7 7"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/>',
+  sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.8" cy="9.6" r="1.5"/><path d="M4 17l4.8-4.4 3.4 3 3-2.6 5 4.2"/>',
+};
+const drawIcon = (icon, size, line) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${line}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[icon]}</svg>`;
+function iconCell(icon, url, text) {
+  const td = el("td", null, "icon"), a = link("", url);
+  a.innerHTML = drawIcon(icon, 20, 1.7);
+  a.title = text; a.setAttribute("aria-label", text);
+  td.append(a);
+  return td;
+}
+function list() {
+  const all = filtered(), body = $("list");
+  all.sort((p, q) => (p[sort.key] - q[sort.key]) * sort.dir);
+  visible = all;
+  document.querySelectorAll("th button").forEach(b => {
+    const on = b.dataset.sort === sort.key;
+    b.textContent = (b.dataset.sort === "flux" ? "Class" : "Date") + (on ? (sort.dir > 0 ? " ↑" : " ↓") : "");
+    b.parentNode.setAttribute("aria-sort", on ? (sort.dir > 0 ? "ascending" : "descending") : "none");
+  });
+  const by = {};
+  for (const f of all) by[f.class[0]] = (by[f.class[0]] || 0) + 1;
+  const total = now.flares.length, split = [..."XMC"].filter(k => by[k]).map(k => `${by[k]}\u00a0${k}\u2011class`).join(", ");
+  $("count").textContent = !total ? (now.sat.some(s => s) ? "No flares of C\u2011class or above in this time range" : "No data in this time range")
+    : !all.length ? `None of the ${total} flares in this time range match the filters`
+    : (all.length < total ? `${all.length} of ${total}` : total) + (total === 1 ? " flare" : " flares") + " in this time range: " + split + (all.length > MAX_ROWS ? `. The first ${MAX_ROWS} are listed. Choose a class or a shorter time range to see fewer.` : "");
+  body.replaceChildren();
+  body.closest(".scroll").hidden = !all.length;
+  all.slice(0, MAX_ROWS).forEach((f, i) => {
+    const tr = el("tr", null, "flare" + (f === picked ? " picked" : ""));
+    tr.tabIndex = 0;
+    const time = s => {                                           // "+1 d": on the day after the start
+      const td = el("td", s.slice(11)), days = Math.round((secs(s.slice(0, 10) + "T00:00") - secs(f.start.slice(0, 10) + "T00:00")) / DAY);
+      if (days) td.append(" ", el("small", `+${days} d`));
+      return td;
+    };
+    const cell = (...parts) => { const td = el("td"); td.append(...parts); return td; };
+    tr.append(el("td", i + 1, "num"), el("td", f.start.slice(0, 10)), time(f.start), time(f.peak), time(f.end), cell(f.ssw ? link(f.class, solarSoft(f)) : f.class),
+      cell(f.ar ? link(f.ar, regionPage(f)) : "–"), el("td", f.loc.length ? place(f.loc[0]) : "–"), 
+      iconCell("sun", sunPage(f), `SolarMonitor, ${f.peak.slice(0, 10)}`), iconCell("image", viewer(f), `Helioviewer, ${channel(f)[0]} Å at ${f.peak.slice(11)}`));
+    tr.addEventListener("mouseenter", () => point(f));
+    tr.addEventListener("mouseleave", () => point(null));
+    tr.addEventListener("click", e => { if (!e.target.closest("a")) pick(f); });
+    tr.addEventListener("keydown", e => { if (e.key === "Enter" && e.target === tr) pick(f); });
+    body.append(tr);
+    if (f === picked) body.append(facts(f));
+  });
+}
+function zoomOut() {                                              // back to the time range before the last zoom
+  const v = zooms.pop();
+  if (v) show(v.a, v.b, { keepPick: true });
+}
+function facts(f) {
+  const tr = el("tr", null, "more"), td = el("td"), box = el("div", null, "facts");
+  td.colSpan = 10;
+  const add = (name, value) => { const d = el("div"); d.append(el("span", name), document.createTextNode(value)); box.append(d); };
+  add("Peak flux, 1–8 Å", sci(f.flux) + " W/m²");
+  add("Background, 1–8 Å", f.bg == null ? "–" : sci(f.bg) + " W/m²");
+  add("Peak flux, 0.5–4 Å", f.short ? sci(f.short) + " W/m²" : "–");
+  add("Rise time", span(f.t - f.a));
+  add("Duration, start to end", span(f.b - f.a));
+  if (f.old) add("Original class", f.old);
+  if (f.seq > 1) add("Overlap", `Flare ${f.seq} in a row: the one before had not ended`);
+  if (f.double) add("Note", "Possibly listed twice: two satellites gave different values");
+  const acts = el("div", null, "acts"), pad = Math.max(30 * MIN, Math.round((f.b - f.a) * .6 / MIN) * MIN);
+  const button = (text, use) => { const b = el("button", text); b.type = "button"; b.addEventListener("click", use); acts.append(b); };
+  const here = view.a === f.a - pad && view.b === f.b + pad;      // already zoomed to this flare
+  if (!here || !zooms.length) button("Zoom to this flare", () => show(f.a - pad, f.b + pad, { zoom: true, keepPick: true }));
+  if (zooms.length) button("Zoom out", zoomOut);
+  box.append(acts); td.append(box); tr.append(td);
+  return tr;
+}
+function pick(f, scroll) {
+  picked = picked === f ? null : f;
+  list();
+  plot.redraw(false);
+  if (scroll) reveal();
+}
+function reveal() {
+  const row = document.querySelector("tr.picked");
+  if (!row) return;
+  const box = row.closest(".scroll");
+  box.scrollTop = row.offsetTop - box.querySelector("thead").offsetHeight;
+}
+
+/* ---------- buttons ---------- */
+const monthName = m => new Date(m + "-01T00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const dayName = t => new Date(t.slice(0, 10) + "T00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+function monthsText() {
+  const m = Object.keys(index.months);
+  return m.length <= 6 ? `Data are available for ${m.map(monthName).join(", ").replace(/, ([^,]*)$/, " and $1")}.`
+    : `Data are available from ${monthName(m[0])} to ${dayName(index.months[m.at(-1)].last)}.`;
+}
+
+/* The quick time ranges: whole hours for 6 h and whole days for the others, around the selected flare or the middle of the plot */
+const dataStart = () => secs(Object.keys(index.months)[0] + "-01T00:00");
+const dataEnd = step => Math.ceil((secs(index.months[Object.keys(index.months).at(-1)].last) + MIN) / step) * step;
+function quick(h) {
+  const mid = picked ? picked.t : (view.a + view.b) / 2 - 1, long = h * 3600, end = dataEnd(h < 24 ? 3600 : DAY);
+  let a = h < 24 ? Math.round((mid - long / 2) / 3600) * 3600 : (Math.floor(mid / DAY) - Math.floor((h / 24 - 1) / 2)) * DAY;
+  if (mid >= dataStart() && mid < end) a = Math.max(dataStart(), Math.min(a, end - long));      // stay inside the data
+  show(a, a + long, { keepPick: true });
+}
+function latest() {                                               // the newest data, with the chosen quick range or FIRST_DAYS
+  const on = document.querySelector("#spans [aria-pressed=true]"), h = on ? +on.dataset.h : FIRST_DAYS * 24, end = dataEnd(h < 24 ? 3600 : DAY);
+  zooms = [];
+  show(end - h * 3600, end);
+}
+
+$("range").addEventListener("submit", e => {
+  e.preventDefault();
+  let a = readTime($("d0").value, $("h0").value), b = readTime($("d1").value, $("h1").value, true);
+  if (a == null || b == null) return say("Please write the date as 2017-09-06 and the time as 08:00.");
+  if (a === b && a % DAY === 0) b += DAY;                         // the same date twice: that day
+  if (view.b && (b <= a || b - a > MAX_DAYS * DAY)) {              // only one side was changed: move the other one along
+    if (a !== view.a && b === view.b) b = a + (view.b - view.a);
+    else if (a === view.a && b !== view.b) a = b - (view.b - view.a);
+  }
+  if (b <= a) return say("The end must be later than the start.");
+  zooms = [];
+  show(a, b);
+});
+$("spans").addEventListener("click", e => { const h = e.target.dataset.h; if (h) quick(+h); });
+$("latest").addEventListener("click", latest);
+$("prev").addEventListener("click", () => show(view.a - (view.b - view.a), view.a));
+$("next").addEventListener("click", () => show(view.b, view.b + (view.b - view.a)));
+$("png").addEventListener("click", savePng);
+$("out").addEventListener("click", zoomOut);
+$("month").addEventListener("change", e => { const m = e.target.value; if (m) { zooms = []; const a = secs(m + "-01T00:00"); show(a, secs(monthOf(a + 32 * DAY) + "-01T00:00")); } e.target.value = ""; });
+$("cls").addEventListener("click", e => {
+  const c = e.target.dataset.c;
+  if (!c) return;
+  classes.has(c) ? classes.delete(c) : classes.add(c);
+  showClasses();
+  refilter();
+});
+$("ar").addEventListener("input", refilter);
+function refilter() { list(); plot.redraw(false); writeAddress(); }
+$("showLong").addEventListener("change", draw);
+$("showShort").addEventListener("change", draw);
+document.querySelectorAll("th button").forEach(b => b.addEventListener("click", () => {
+  const k = b.dataset.sort;
+  sort = { key: k, dir: sort.key === k ? -sort.dir : k === "flux" ? -1 : 1 };
+  list();
+}));
+window.addEventListener("hashchange", () => { const v = readAddress(); if (v) { zooms = []; show(v.a, v.b); } });
+new ResizeObserver(() => { if (plot && $("plot").clientWidth !== plot.width) plot.setSize({ width: $("plot").clientWidth, height: PLOT_HEIGHT }); }).observe($("plot"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => plot && draw());
+
+/* ---------- calendar ---------- */
+const CAL_LONGEST = 31 * DAY;    // a new start date keeps the end date only if the range stays short
+let calSide = null, calMonth = "";
+const hasDay = t => t >= dataStart() && t < dataEnd(DAY) && !!index.months[monthOf(t)];
+const mayPick = t => hasDay(t) || (calSide === 1 && hasDay(t - DAY));      // the end can be 00:00 of the day after
+function closeCalendar(back) {
+  if (calSide == null) return;
+  const b = document.querySelector(`.date button[data-side="${calSide}"]`);
+  b.setAttribute("aria-expanded", "false");
+  $("cal").hidden = true;
+  calSide = null;
+  if (back) b.focus();
+}
+function openCalendar(side) {
+  const again = calSide === side, cal = $("cal");
+  closeCalendar(again);
+  if (again) return;
+  calSide = side;
+  const t = readTime($("d" + side).value, "") ?? view.a, b = document.querySelector(`.date button[data-side="${side}"]`);
+  calMonth = monthOf(Math.max(dataStart(), Math.min(t, dataEnd(DAY) - DAY)));
+  b.setAttribute("aria-expanded", "true");
+  b.parentNode.append(cal);
+  cal.hidden = false;
+  cal.style.left = "0px";
+  drawCalendar(t);
+  cal.style.left = Math.min(0, document.documentElement.clientWidth - 8 - cal.getBoundingClientRect().right) + "px";
+}
+function drawCalendar(focus) {
+  const cal = $("cal"), first = secs(calMonth + "-01T00:00"), [y, m] = calMonth.split("-");
+  const from = monthOf(dataStart()), to = monthOf(dataEnd(DAY) - (calSide ? 0 : DAY));
+  const go = month => { calMonth = month < from ? from : month > to ? to : month; drawCalendar(); };
+  const head = el("div", null, "head"), months = el("select"), years = el("select"), days = el("div", null, "days");
+  const step = (text, name, month) => { const b = el("button", text); b.type = "button"; b.setAttribute("aria-label", name); b.disabled = month < from || month > to; b.addEventListener("click", () => go(month)); return b; };
+  for (let i = 1; i <= 12; i++) { const v = String(i).padStart(2, "0"); months.add(new Option(monthName("2000-" + v).split(" ")[0], v, false, v === m)); }
+  for (let i = +from.slice(0, 4); i <= +to.slice(0, 4); i++) years.add(new Option(i, i, false, i === +y));
+  months.setAttribute("aria-label", "Month"); years.setAttribute("aria-label", "Year");
+  months.addEventListener("change", () => { go(y + "-" + months.value); $("cal").querySelectorAll("select")[0].focus(); });
+  years.addEventListener("change", () => { go(years.value + "-" + m); $("cal").querySelectorAll("select")[1].focus(); });
+  head.append(step("‹", "Month before", monthOf(first - DAY)), months, years, step("›", "Month after", monthOf(first + 32 * DAY)));
+  for (const d of ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]) days.append(el("span", d));
+  const chosen = $("d" + calSide).value, n = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  for (let i = 0; i < n; i++) {
+    const t = first + i * DAY, date = iso(t).slice(0, 10), b = el("button", i + 1, t + DAY > view.a && t < view.b ? "in" : "");
+    b.type = "button"; b.dataset.t = t; b.disabled = !mayPick(t);
+    b.setAttribute("aria-label", dayName(date)); b.setAttribute("aria-pressed", date === chosen);
+    if (!i) b.style.gridColumn = (new Date(t * 1000).getUTCDay() + 6) % 7 + 1;                  // the week starts on Monday
+    days.append(b);
+  }
+  cal.replaceChildren(head, days);
+  if (focus != null) (days.querySelector(`[data-t="${focus}"]:not(:disabled)`) || days.querySelector("button:not(:disabled)") || months).focus({ preventScroll: true });
+}
+function chooseDay(t) {
+  const side = calSide, long = view.b - view.a;
+  $("d" + side).value = iso(t).slice(0, 10);
+  let a = readTime($("d0").value, $("h0").value) ?? view.a, b = readTime($("d1").value, $("h1").value, true) ?? view.b;
+  if (a === b && a % DAY === 0) b += DAY;
+  if (!side && long < DAY) { a = t; b = t + DAY; }                 // from a zoomed plot: show the whole new day
+  else if (!side && (b <= a || b - a > Math.max(CAL_LONGEST, long))) b = a + long;
+  else if (side && (b <= a || b - a > MAX_DAYS * DAY)) a = b - long;
+  closeCalendar(true);
+  zooms = [];
+  show(a, b);
+}
+document.querySelectorAll(".date > button").forEach(b => b.addEventListener("click", () => openCalendar(+b.dataset.side)));
+$("cal").addEventListener("click", e => { const t = e.target.dataset.t; if (t) chooseDay(+t); });
+$("cal").addEventListener("keydown", e => {
+  const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key], t = +e.target.dataset.t;
+  if (!move || !t) return;
+  e.preventDefault();
+  const next = t + move * DAY;
+  if (mayPick(next)) { calMonth = monthOf(next); drawCalendar(next); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeCalendar(true); });
+document.addEventListener("pointerdown", e => { if (!e.target.closest(".date")) closeCalendar(); });
+
+/* ---------- start ---------- */
+$("prev").innerHTML = drawIcon("prev", 22, 1.8);
+$("next").innerHTML = drawIcon("next", 22, 1.8);
+document.querySelectorAll(".date > button").forEach(b => { b.innerHTML = drawIcon("calendar", 17, 1.7); });
+$("creator").append("Created by ", CREATOR_LINK ? link(CREATOR_NAME, CREATOR_LINK) : CREATOR_NAME);
+(async () => {
+  try { index = await getIndex(); } catch { /* handled below */ }
+  const months = Object.keys(index.months);
+  if (!months.length) { say("There are no data yet, or they could not be loaded. If you opened this file on your computer, please use preview.html instead."); return; }
+  $("have").textContent = monthsText();
+  $("fresh").textContent = (index.weekly ? " | Data updated weekly" : "") + ` | Last updated on ${index.updated.slice(0, 10)}`;
+  const pickMonth = $("month");
+  pickMonth.add(new Option("Month", ""));
+  for (const m of months.slice().reverse()) pickMonth.add(new Option(monthName(m), m));
+  const v = readAddress();
+  v ? show(v.a, v.b) : latest();
+})();
+</script>
+
+<!-- visitor counter -->
+<script data-goatcounter="https://tygou.goatcounter.com/count"
+        async src="https://gc.zgo.at/count.js"></script>
+</body>
+</html>
