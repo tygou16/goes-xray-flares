@@ -1,0 +1,92 @@
+# GOES X-ray Flux and Solar Flares: gets the data and puts the page online.
+# Written on 2026-12-30. Last updated on 2026-12-31.
+
+name: Update data
+
+on:
+  # Started by hand in the Actions tab
+  workflow_dispatch:
+    inputs:
+      months:
+        description: "update (last 3 months), all (everything), or months such as 2017-09 2024-05"
+        required: true
+        default: "update"
+
+  # Every Tuesday at 07:23 UTC, which is night in the US. Does nothing before the first complete run (all).
+  schedule:
+    - cron: "23 7 * * 2"
+
+  # A change of the page itself is published right away
+  push:
+    branches: [main]
+    paths: ["docs/**"]
+
+permissions:
+  contents: write
+
+concurrency: update-data         # never two downloads at the same time
+
+jobs:
+  update:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - run: pip install netCDF4 numpy
+
+      - name: Download and convert
+        timeout-minutes: 320      # finished months are saved below, also when the time is up
+        env:
+          MONTHS: ${{ inputs.months || 'update' }}
+        run: python -u scripts/update_data.py $MONTHS
+
+      - name: Preview file
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: preview
+          path: preview.html
+          if-no-files-found: ignore
+          retention-days: 7       # deleted after a week, to save storage
+
+      - name: Save the small files in the repository
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -d docs/data ]; then git add docs/data; fi
+          git diff --cached --quiet || (git commit -m "Update data" && git pull --rebase && git push)
+
+  # Puts the page online. Skipped as long as the repository is private.
+  publish:
+    needs: update
+    if: ${{ !cancelled() && !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}      # with the data that were just saved
+      - id: setup
+        uses: actions/configure-pages@v6
+      - name: Fill in the web address, for the picture of shared links
+        env:
+          ADDRESS: ${{ steps.setup.outputs.base_url }}
+        run: sed -i "s|PAGE_ADDRESS/|${ADDRESS%/}/|g" docs/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+      - id: pages
+        uses: actions/deploy-pages@v5
